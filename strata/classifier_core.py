@@ -1,7 +1,7 @@
 """Strata — generalized, policy-driven document classifier core.
 
 This module is the heart of the Strata accelerator. It replaces the
-hardcoded ITAR/CUI/UNCLASSIFIED logic from the original ASRC build with a
+hardcoded ITAR/CUI/UNCLASSIFIED logic from the original hardcoded build with a
 configuration-driven classifier that works for any industry.
 
 Two modes of operation:

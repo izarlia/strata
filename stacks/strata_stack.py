@@ -26,7 +26,10 @@ import aws_cdk.aws_sns as sns
 import aws_cdk.aws_sns_subscriptions as sns_subscriptions
 from constructs import Construct
 
-NOTIFICATION_EMAIL = "izarlia@amazon.com"
+# Default notification recipient. Override at deploy time with:
+#   cdk deploy -c notification_email=you@example.com
+# (Kept out of source as a real address to keep the repo clean.)
+DEFAULT_NOTIFICATION_EMAIL = "alerts@example.com"
 
 BEDROCK_MODEL_INFERENCE_PROFILE = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 BEDROCK_FOUNDATION_MODEL_ID = "anthropic.claude-haiku-4-5-20251001-v1:0"
@@ -63,7 +66,10 @@ class StrataStack(cdk.Stack):
             display_name="Strata Document Notifications",
         )
         self.topic.add_subscription(
-            sns_subscriptions.EmailSubscription(NOTIFICATION_EMAIL)
+            sns_subscriptions.EmailSubscription(
+                self.node.try_get_context("notification_email")
+                or DEFAULT_NOTIFICATION_EMAIL
+            )
         )
 
         # ---------------------------------------------------------------
