@@ -1,0 +1,11 @@
+# Include production dependencies
+-r requirements.txt
+
+# Test framework
+pytest==8.3.4
+# Property-based testing library
+hypothesis==6.119.3
+# AWS service mocking for unit tests
+moto==5.0.27
+# CDK assertion helpers (included in aws-cdk-lib, listed for clarity)
+# aws_cdk.assertions is part of aws-cdk-lib

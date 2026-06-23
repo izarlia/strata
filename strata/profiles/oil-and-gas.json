@@ -1,0 +1,49 @@
+{
+  "id": "oil-and-gas",
+  "display_name": "Oil & Gas / Energy",
+  "description": "Upstream and midstream energy operators handling competitively sensitive exploration data, joint-venture confidential material, export-controlled oilfield technology, and critical-infrastructure operational data.",
+  "confidence_threshold": 0.80,
+  "categories": [
+    {
+      "id": "EXPLORATION_PROPRIETARY",
+      "display_name": "Exploration Proprietary",
+      "severity": "critical",
+      "target_location": "s3://exploration-proprietary-vault/ (customer-managed KMS, geoscience team only)",
+      "description": "Crown-jewel competitively sensitive subsurface data: seismic survey data, well logs, reservoir models and simulations, drilling results, production rates tied to specific assets, and bid/lease valuation analysis. Loss of this data directly erodes competitive position.",
+      "indicators": ["seismic", "well log", "reservoir model", "petrophysical", "drilling results", "lease valuation", "prospect evaluation"]
+    },
+    {
+      "id": "JOINT_VENTURE_CONFIDENTIAL",
+      "display_name": "Joint Venture / Partner Confidential",
+      "severity": "high",
+      "target_location": "s3://jv-confidential-store/ (AWS-managed KMS, partner-NDA access list)",
+      "description": "Material shared under joint-operating agreements or partner NDAs: JOA terms, partner cost allocations, farm-in/farm-out agreements, production sharing contracts, and confidential commercial terms between operators and partners.",
+      "indicators": ["joint operating agreement", "JOA", "farm-in", "farm-out", "production sharing", "partner confidential", "NDA"]
+    },
+    {
+      "id": "EXPORT_CONTROLLED",
+      "display_name": "Export-Controlled Technology",
+      "severity": "critical",
+      "target_location": "s3://export-controlled-store/ (customer-managed KMS, US Persons only)",
+      "description": "Oilfield technology and technical data subject to US export controls: EAR-controlled equipment specifications, directional drilling and measurement-while-drilling technology, and any defense-adjacent or dual-use technology with ECCN classifications.",
+      "indicators": ["ECCN", "EAR", "export administration regulations", "measurement while drilling", "dual-use", "directional drilling technology"]
+    },
+    {
+      "id": "OPERATIONAL_SENSITIVE",
+      "display_name": "Operational / Critical-Infrastructure Sensitive",
+      "severity": "high",
+      "target_location": "s3://operational-sensitive-store/ (AWS-managed KMS, OT security team)",
+      "description": "Operational data whose exposure creates safety or security risk: SCADA and industrial control system configurations, pipeline routing and integrity data, HSE incident investigations, and physical security plans for critical-infrastructure facilities.",
+      "indicators": ["SCADA", "industrial control system", "pipeline integrity", "HSE incident", "facility security plan", "TSA pipeline security directive"]
+    },
+    {
+      "id": "PUBLIC",
+      "display_name": "Public",
+      "severity": "low",
+      "target_location": "s3://public-store/ (SSE-S3, cost-optimized lifecycle)",
+      "description": "No sensitive content: press releases, public regulatory filings, published sustainability reports, general corporate communications, and marketing materials.",
+      "indicators": []
+    }
+  ],
+  "compliance_frameworks": ["EAR", "TSA Pipeline Security Directives", "NERC CIP", "API 1164"]
+}

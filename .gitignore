@@ -1,0 +1,30 @@
+# Strata — .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# CDK build output / cached context (may contain account IDs)
+cdk.out/
+cdk.context.json
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Local scratch
+.scratch/
+
+# AWS credentials — never commit
+.aws/
+*credentials*

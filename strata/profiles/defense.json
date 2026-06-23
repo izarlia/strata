@@ -1,0 +1,33 @@
+{
+  "id": "defense",
+  "display_name": "Defense / Aerospace (ITAR & CUI)",
+  "description": "US defense and aerospace contractors handling export-controlled technical data and controlled unclassified information.",
+  "confidence_threshold": 0.80,
+  "categories": [
+    {
+      "id": "ITAR",
+      "display_name": "ITAR-Controlled",
+      "severity": "critical",
+      "target_location": "s3://itar-store/ (customer-managed KMS, US Persons only, GovCloud in production)",
+      "description": "International Traffic in Arms Regulations controlled technical data: US Munitions List (USML) category references, export-controlled technical data under 22 CFR 120-130, defense articles or services, Distribution Statement B through F markings, weapons systems, or military specifications.",
+      "indicators": ["USML category", "22 CFR 120-130", "Distribution Statement B-F", "defense article", "export controlled", "US Persons only"]
+    },
+    {
+      "id": "CUI",
+      "display_name": "Controlled Unclassified Information",
+      "severity": "high",
+      "target_location": "s3://cui-store/ (AWS-managed KMS, CMMC Level 2 access role)",
+      "description": "Controlled Unclassified Information: documents marked CUI or FOUO, content referencing NIST 800-171 or CMMC, federal contract sensitive data, PII or PHI in a government context, law enforcement sensitive, or critical infrastructure data.",
+      "indicators": ["CUI", "FOUO", "For Official Use Only", "NIST 800-171", "CMMC", "DFARS 252.204-7012"]
+    },
+    {
+      "id": "UNCLASSIFIED",
+      "display_name": "Unclassified",
+      "severity": "low",
+      "target_location": "s3://unclassified-store/ (SSE-S3, Glacier lifecycle)",
+      "description": "No controlled markings or sensitive content: general business correspondence, publicly available information, internal administrative documents, marketing materials, or press releases.",
+      "indicators": []
+    }
+  ],
+  "compliance_frameworks": ["CMMC Level 2", "NIST 800-171", "ITAR"]
+}

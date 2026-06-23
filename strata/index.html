@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Strata — AI Data-Risk Assessment</title>
+<style>
+  :root {
+    --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3;
+    --muted:#8b949e; --accent:#58a6ff; --crit:#f85149; --high:#d29922;
+    --low:#3fb950; --chip:#21262d; --warn:#f0883e;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { padding:16px 28px; border-bottom:1px solid var(--border);
+           display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; }
+  header .tag { color:var(--muted); font-size:13px; }
+  .wrap { display:grid; grid-template-columns:400px 1fr; gap:0;
+          height:calc(100vh - 58px); }
+  .left { border-right:1px solid var(--border); padding:20px; overflow:auto; }
+  .right { padding:20px; overflow:auto; display:flex; flex-direction:column; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em;
+       color:var(--muted); margin:20px 0 10px; }
+  h2:first-child { margin-top:0; }
+  select, textarea, input, button { font-family:inherit; font-size:14px; }
+  select, textarea, input[type=text] { width:100%; background:var(--chip);
+       color:var(--text); border:1px solid var(--border); border-radius:8px;
+       padding:10px; }
+  textarea { resize:vertical; min-height:80px; }
+  button { background:var(--accent); color:#0d1117; border:none; cursor:pointer;
+       border-radius:8px; padding:10px 16px; font-weight:600; }
+  button.secondary { background:var(--chip); color:var(--text);
+       border:1px solid var(--border); }
+  button.small { padding:5px 10px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .field { margin-bottom:12px; }
+  .field label { display:block; font-size:12px; color:var(--muted);
+       margin-bottom:5px; }
+  .doc { background:var(--panel); border:1px solid var(--border);
+       border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .doc label { display:flex; gap:9px; align-items:flex-start; cursor:pointer; }
+  .doc .name { font-weight:600; font-size:14px; }
+  .doc .loc { color:var(--warn); font-size:11px; margin-top:3px; }
+  .doc .snip { color:var(--muted); font-size:12px; margin-top:3px;
+       max-height:32px; overflow:hidden; }
+  .row { display:flex; gap:10px; align-items:center; margin:14px 0;
+       flex-wrap:wrap; }
+  .chip { display:inline-block; padding:2px 9px; border-radius:20px;
+       font-size:12px; font-weight:600; }
+  .sev-critical { background:rgba(248,81,73,.15); color:var(--crit); }
+  .sev-high { background:rgba(210,153,34,.15); color:var(--high); }
+  .sev-low,.sev-medium { background:rgba(63,185,80,.13); color:var(--low); }
+  .ex { display:inline-block; background:var(--chip); border:1px solid var(--border);
+       border-radius:16px; padding:5px 11px; font-size:12px; cursor:pointer;
+       margin:0 6px 6px 0; color:var(--accent); }
+  .card { background:var(--panel); border:1px solid var(--border);
+       border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+  .card.misplaced { border-color:var(--warn); }
+  .card .top { display:flex; justify-content:space-between; align-items:center;
+       gap:10px; }
+  .card .why { color:var(--muted); font-size:13px; margin-top:7px;
+       line-height:1.45; }
+  .loc-line { font-size:12px; margin-top:8px; display:flex; gap:16px;
+       flex-wrap:wrap; }
+  .loc-line span b { color:var(--text); font-weight:600; }
+  .loc-line .lbl { color:var(--muted); }
+  .flag { background:rgba(240,136,62,.13); color:var(--warn); border-radius:6px;
+       padding:8px 10px; margin-top:9px; font-size:12px; display:flex;
+       justify-content:space-between; align-items:center; gap:10px; }
+  .metrics { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .metric { background:var(--panel); border:1px solid var(--border);
+       border-radius:10px; padding:12px 18px; min-width:110px; }
+  .metric .n { font-size:24px; font-weight:700; }
+  .metric .l { color:var(--muted); font-size:12px; }
+  .chatwrap { display:flex; flex-direction:column; flex:1; min-height:260px;
+       border:1px solid var(--border); border-radius:10px; background:var(--panel);
+       overflow:hidden; }
+  .chathead { display:flex; justify-content:space-between; align-items:center;
+       padding:10px 14px; border-bottom:1px solid var(--border); }
+  .chathead .t { font-size:13px; color:var(--muted); }
+  .chat { display:flex; flex-direction:column; gap:10px; padding:14px;
+       overflow:auto; flex:1; }
+  .bubble { padding:11px 14px; border-radius:10px; max-width:90%;
+       line-height:1.5; white-space:pre-wrap; font-size:14px; }
+  .bubble.user { background:var(--accent); color:#0d1117; align-self:flex-end; }
+  .bubble.bot { background:var(--chip); border:1px solid var(--border); }
+  .chatbar { display:flex; gap:8px; padding:12px; border-top:1px solid var(--border); }
+  .muted { color:var(--muted); font-size:13px; }
+  .spin { color:var(--accent); font-size:13px; }
+  .help { background:var(--chip); border:1px solid var(--border); border-radius:8px;
+       padding:10px 12px; font-size:12px; color:var(--muted); line-height:1.5;
+       margin-bottom:10px; }
+  .card.clickable { cursor:pointer; transition:border-color .12s; }
+  .card.clickable:hover { border-color:var(--accent); }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none;
+       align-items:center; justify-content:center; z-index:50; }
+  .overlay.show { display:flex; }
+  .modal { background:var(--panel); border:1px solid var(--border);
+       border-radius:12px; width:min(780px,92vw); max-height:88vh; overflow:auto;
+       padding:20px 22px; }
+  .modal h3 { margin:0 0 4px; font-size:17px; }
+  .modal .close { float:right; cursor:pointer; color:var(--muted); font-size:20px;
+       line-height:1; }
+  .docbody { white-space:pre-wrap; background:var(--bg); border:1px solid var(--border);
+       border-radius:8px; padding:14px; font-size:13px; line-height:1.5;
+       max-height:320px; overflow:auto; margin-top:12px; }
+  .modal .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;
+       align-items:center; }
+  .modal select { width:auto; }
+  button.danger { background:var(--crit); color:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Strata</h1>
+  <span class="tag">AI data-risk assessment you can talk to — driven by a policy you write in plain English</span>
+</header>
+
+<div class="wrap">
+  <!-- LEFT -->
+  <div class="left">
+    <h2>1 · Classification policy</h2>
+    <div class="field">
+      <select id="profile">
+        <option value="defense">Defense / Aerospace (ITAR &amp; CUI)</option>
+        <option value="oil-and-gas">Oil &amp; Gas / Energy</option>
+        <option value="custom">Custom — write your own policy</option>
+      </select>
+    </div>
+    <div id="customWrap" style="display:none;">
+      <div class="help">
+        <b>What custom policy does:</b> instead of a pre-built industry profile,
+        you describe your data-handling rules in plain English. Strata feeds
+        that text to the model as the classification rubric and assigns each
+        document the label your policy implies — no code change, any industry.
+        <br><br><b>Try one of these (click to use):</b>
+        <div id="examples" style="margin-top:8px;"></div>
+      </div>
+      <textarea id="policy" placeholder="Describe your data policy in plain English..."></textarea>
+    </div>
+
+    <h2>2 · Model</h2>
+    <div class="field">
+      <select id="model"></select>
+      <div class="muted" style="margin-top:5px;">Switch models at will — Haiku is fastest, Opus is most capable.</div>
+    </div>
+
+    <h2>3 · Documents to assess</h2>
+    <div id="docs"></div>
+    <div class="row">
+      <input type="file" id="upload" multiple accept=".txt,.md,.csv,.json,.log,.text"
+             style="display:none;" />
+      <button class="secondary small" id="uploadBtn">+ Upload documents</button>
+      <span class="muted" id="uploadHint">text files</span>
+    </div>
+
+    <div class="row">
+      <button id="run">Run risk assessment</button>
+      <span id="runStatus" class="spin"></span>
+    </div>
+    <p class="muted">Demo prototype · no auth · Amazon Bedrock (Claude)</p>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <h2>Risk posture</h2>
+    <div id="metrics" class="metrics"><span class="muted">Run an assessment to see results.</span></div>
+    <div id="results"></div>
+
+    <h2>Talk to your data</h2>
+    <div class="chatwrap">
+      <div class="chathead">
+        <span class="t" id="chatScope">No assessment run yet</span>
+        <button class="secondary small" id="clearChat">Clear</button>
+      </div>
+      <div class="chat" id="chat">
+        <div class="bubble bot">Run a risk assessment, then ask me about it.</div>
+      </div>
+      <div class="chatbar">
+        <input type="text" id="q" placeholder="Ask about your data risk..." />
+        <button id="ask">Ask</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Document preview + actions modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <span class="close" id="closeModal">✕</span>
+    <h3 id="mName">Document</h3>
+    <div class="muted" id="mMeta"></div>
+    <div class="docbody" id="mBody">…</div>
+    <div class="actions">
+      <button class="secondary small" id="mDownload">⬇ Download</button>
+      <select id="mDest" class="small"></select>
+      <button class="secondary small" id="mMove">Move to data source</button>
+      <button class="danger small" id="mDelete">Delete</button>
+      <span class="muted" id="mStatus"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const STRATA_BUCKET = "{{BUCKET}}";
+// ---- Embedded samples. current_location lets us demo misplaced data. ----
+const SAMPLES = {
+  "defense": [
+    {name:"afas-guidance-report.txt", current_location:"s3://general-fileshare/engineering/", text:"ASRC FEDERAL AEROSPACE — Engineering Report AFAS-2026-TR-0847. DISTRIBUTION STATEMENT C. EXPORT CONTROL WARNING: contains technical data restricted by ITAR (22 CFR 120-130). USML Category VIII(h) guidance subsystem seeker electronics. Access limited to US Persons per 22 CFR 120.15.", owner:"m.chen@example.com"},
+    {name:"infosec-policy.txt", current_location:"s3://cui-store/", text:"ASRC FEDERAL Information Security Policy. Classification: CUI // SP-PRVCY. Controlled Unclassified Information per 32 CFR Part 2002. Must comply with NIST SP 800-171 and DoD CUI Program. Covers DoD Contract HQ0034-24-C-0142 (CMMC Level 2 required).", owner:"d.oyeka@example.com"},
+    {name:"team-newsletter.txt", current_location:"s3://unclassified-store/", text:"ASRC Federal internal team newsletter, May 2026. Spring events, all-hands town hall May 22, volunteer day June 15. Congratulations to the Reston engineering team on completing the Phase 2 customer acceptance review.", owner:"comms@example.com"}
+  ],
+  "oil-and-gas": [
+    {name:"block42-seismic-memo.txt", current_location:"s3://general-fileshare/projects/", text:"INTERNAL — Prospect Evaluation, Block 42 Deepwater. 3D seismic survey results and reservoir model simulation indicate estimated recoverable reserves of 380 MMbbl. Petrophysical well-log analysis from the appraisal well confirms net pay. Lease bid valuation attached. Competitively sensitive.", owner:"geoscience-lead@example.com"},
+    {name:"joa-partner-terms.txt", current_location:"s3://jv-confidential-store/", text:"Joint Operating Agreement — confidential commercial terms between operator and partner under NDA. Partner cost allocation 35%, farm-in carry of two exploration wells. Production sharing contract terms for the offshore concession. Partner confidential — do not distribute.", owner:"land-dept@example.com"},
+    {name:"mwd-tool-specs.txt", current_location:"s3://public-store/", text:"Directional drilling technology — measurement-while-drilling tool specifications. ECCN 3E001 export-controlled under the EAR. Dual-use technology; export to certain destinations requires a license. Technical data subject to Export Administration Regulations.", owner:"drilling-eng@example.com"},
+    {name:"pipeline-hse-incident.txt", current_location:"s3://operational-sensitive-store/", text:"HSE Incident Investigation Report. SCADA control-system anomaly on the midstream pipeline segment triggered an unplanned shutdown. Pipeline integrity assessment and facility security plan review per TSA Pipeline Security Directive. Critical-infrastructure sensitive.", owner:"ot-security@example.com"},
+    {name:"press-release.txt", current_location:"s3://public-store/", text:"FOR IMMEDIATE RELEASE: Energy company announces quarterly results and a new community sustainability initiative. Public regulatory filing summary attached. Media contact information below.", owner:"comms@example.com"}
+  ],
+  "custom": [
+    {name:"customer-invoice.txt", current_location:"s3://shared-drive/finance/", text:"Invoice #4471. Customer: Jane Doe. Payment card 4111 1111 1111 1111 exp 04/27. Billing address on file. Contract pricing: enterprise tier at negotiated rate.", owner:"ar@example.com"},
+    {name:"vendor-contract.txt", current_location:"s3://shared-drive/legal/", text:"Master Services Agreement between the company and vendor. Confidential pricing schedule, payment terms net-45, and negotiated discount tiers. Contains commercially sensitive contract terms.", owner:"legal@example.com"},
+    {name:"office-memo.txt", current_location:"s3://shared-drive/hr/", text:"All-staff memo: the office will be closed for the public holiday on Monday. Remember to submit timesheets by Friday. Cafeteria menu for next week is posted on the intranet.", owner:"hr@example.com"}
+  ]
+};
+
+const EXAMPLE_POLICIES = [
+  "Label anything with customer credit card numbers or bank details as PCI. Label contracts and pricing as CONFIDENTIAL. Everything else is PUBLIC.",
+  "Label patient names, diagnoses, or treatment records as PHI. Label employee records as HR_SENSITIVE. Everything else is PUBLIC.",
+  "Label source code, API keys, or architecture diagrams as TRADE_SECRET. Label board and financial documents as RESTRICTED. Everything else is INTERNAL.",
+  "Label anything mentioning Project Titan or unreleased products as RESTRICTED. Everything else is INTERNAL."
+];
+
+const MODEL_LABELS = {
+  "us.anthropic.claude-haiku-4-5-20251001-v1:0":"Claude Haiku 4.5 (fast)",
+  "us.anthropic.claude-sonnet-4-5-20250929-v1:0":"Claude Sonnet 4.5 (balanced)",
+  "us.anthropic.claude-opus-4-5-20251101-v1:0":"Claude Opus 4.5 (most capable)"
+};
+
+const SEV = {
+  "ITAR":"critical","EXPORT_CONTROLLED":"critical","EXPLORATION_PROPRIETARY":"critical",
+  "CUI":"high","JOINT_VENTURE_CONFIDENTIAL":"high","OPERATIONAL_SENSITIVE":"high",
+  "PCI":"critical","PHI":"critical","TRADE_SECRET":"critical",
+  "CONFIDENTIAL":"high","RESTRICTED":"high","HR_SENSITIVE":"high",
+  "UNCLASSIFIED":"low","PUBLIC":"low","INTERNAL":"low"
+};
+
+const $ = s => document.querySelector(s);
+const profileSel = $("#profile"), customWrap = $("#customWrap"), docsEl = $("#docs");
+let uploaded = [];  // user-uploaded docs
+
+function activeKey(){ return profileSel.value === "custom" ? "custom" : profileSel.value; }
+
+// Model dropdown
+fetch("/models").then(r=>r.json()).then(d=>{
+  const sel=$("#model");
+  (d.models||Object.keys(MODEL_LABELS)).forEach(m=>{
+    const o=document.createElement("option"); o.value=m;
+    o.textContent=MODEL_LABELS[m]||m; if(m===d.default) o.selected=true;
+    sel.appendChild(o);
+  });
+}).catch(()=>{ const sel=$("#model"); Object.entries(MODEL_LABELS).forEach(([v,l])=>{
+  const o=document.createElement("option"); o.value=v; o.textContent=l; sel.appendChild(o);});});
+
+// Example policy chips
+const exEl=$("#examples");
+EXAMPLE_POLICIES.forEach(p=>{
+  const c=document.createElement("span"); c.className="ex"; c.textContent=p.slice(0,52)+"…";
+  c.title=p; c.onclick=()=>{ $("#policy").value=p; }; exEl.appendChild(c);
+});
+
+function renderDocs(){
+  const key=activeKey();
+  docsEl.innerHTML="";
+  const list=[...SAMPLES[key], ...uploaded];
+  list.forEach((d,i)=>{
+    const div=document.createElement("div"); div.className="doc";
+    const loc = d.current_location ? `<div class="loc">📍 currently in ${d.current_location}</div>` : "";
+    div.innerHTML=`<label><input type="checkbox" checked data-i="${i}">
+      <span><span class="name">${d.name}</span>${loc}
+      <div class="snip">${d.text.slice(0,80)}…</div></span></label>`;
+    docsEl.appendChild(div);
+  });
+}
+function currentList(){ return [...SAMPLES[activeKey()], ...uploaded]; }
+function selectedDocs(){
+  return [...docsEl.querySelectorAll("input:checked")].map(c=>currentList()[+c.dataset.i]);
+}
+
+profileSel.addEventListener("change", ()=>{
+  customWrap.style.display = profileSel.value==="custom" ? "block":"none";
+  uploaded=[]; renderDocs(); resetChat();
+});
+renderDocs();
+
+// Upload
+$("#uploadBtn").onclick=()=>$("#upload").click();
+$("#upload").addEventListener("change", async (e)=>{
+  for(const f of e.target.files){
+    const text=await f.text();
+    uploaded.push({name:f.name, text, current_location:"s3://uploaded/", owner:""});
+  }
+  $("#uploadHint").textContent=uploaded.length+" uploaded";
+  renderDocs();
+});
+
+// Run assessment
+$("#run").addEventListener("click", async ()=>{
+  const btn=$("#run"); btn.disabled=true; $("#runStatus").textContent="Classifying with Bedrock…";
+  const body={ documents:selectedDocs(), model_id:$("#model").value };
+  if(profileSel.value==="custom"){ body.policy_text=$("#policy").value; }
+  else { body.profile_id=profileSel.value; }
+  try{
+    const r=await fetch("/classify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data=await r.json();
+    if(data.error){ $("#runStatus").textContent="Error: "+(data.detail||data.error); btn.disabled=false; return; }
+    renderResults(data.results);
+    window._destinations = data.destinations || [];
+    $("#runStatus").textContent="Done · "+data.results.length+" docs · "+data.profile;
+    resetChat(data.results.length, data.profile);
+  }catch(e){ $("#runStatus").textContent="Error: "+e.message; }
+  btn.disabled=false;
+});
+
+function renderResults(results){
+  const counts={}; let review=0, misplaced=0;
+  results.forEach(r=>{ counts[r.classification]=(counts[r.classification]||0)+1;
+    if(r.needs_review) review++; if(r.misplaced) misplaced++; });
+  const m=$("#metrics"); m.innerHTML="";
+  const add=(n,l)=>{const d=document.createElement("div");d.className="metric";d.innerHTML=`<div class="n">${n}</div><div class="l">${l}</div>`;m.appendChild(d);};
+  add(results.length,"documents assessed");
+  add(misplaced,"misplaced / wrong tier");
+  add(review,"flagged for review");
+  Object.entries(counts).forEach(([k,v])=>add(v,k));
+
+  const out=$("#results"); out.innerHTML="";
+  results.forEach(r=>{
+    const sev=SEV[r.classification]||"medium";
+    const c=document.createElement("div"); c.className="card clickable"+(r.misplaced?" misplaced":"");
+    c.dataset.id=r.doc_id;
+    let html=`<div class="top"><span class="name">${r.name}</span>
+      <span class="chip sev-${sev}">${r.classification} · ${(r.confidence*100).toFixed(0)}%${r.needs_review?" · REVIEW":""}</span></div>
+      <div class="why">${r.reasoning||""}</div>
+      <div class="loc-line">
+        <span class="lbl">Should live in: <b>${r.recommended_location||"—"}</b></span>
+        ${r.current_location?`<span class="lbl">Currently in: <b>${r.current_location}</b></span>`:""}
+      </div>`;
+    if(r.misplaced){
+      html+=`<div class="flag"><span>⚠ Misplaced — this ${r.classification} document is not in its secure tier.</span>
+        <button class="small" data-doc="${r.name}">Quarantine &amp; notify owner</button></div>`;
+    }
+    html+=`<div class="muted" style="margin-top:8px;font-size:11px;">Click to preview, download, move, or delete →</div>`;
+    c.innerHTML=html;
+    c.onclick=()=>openPreview(r.doc_id);
+    out.appendChild(c);
+  });
+  // wire quarantine buttons (stop card click from also firing)
+  out.querySelectorAll("button[data-doc]").forEach(b=>{
+    b.onclick=async (e)=>{
+      e.stopPropagation();
+      b.disabled=true; b.textContent="Quarantining…";
+      const body={ name:b.dataset.doc };
+      body.profile_id = profileSel.value==="custom" ? "custom" : profileSel.value;
+      try{
+        const r=await fetch("/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const d=await r.json();
+        b.textContent = d.notified ? "✓ Quarantined · owner notified" : "✓ Quarantined";
+      }catch(e){ b.textContent="Error"; b.disabled=false; }
+    };
+  });
+}
+
+// ---- Document preview + actions modal ----
+let _currentDoc=null;
+async function openPreview(docId){
+  _currentDoc=docId;
+  $("#overlay").classList.add("show");
+  $("#mName").textContent="Loading…"; $("#mMeta").textContent=""; $("#mBody").textContent="…";
+  $("#mStatus").textContent="";
+  const dest=$("#mDest"); dest.innerHTML="";
+  (window._destinations||[]).forEach(d=>{
+    const o=document.createElement("option"); o.value=d.location;
+    o.textContent="→ "+d.label; dest.appendChild(o);
+  });
+  try{
+    const r=await fetch("/document?doc_id="+encodeURIComponent(docId));
+    const d=await r.json();
+    if(d.error){ $("#mName").textContent="Not found"; $("#mBody").textContent=""; return; }
+    $("#mName").textContent=d.name;
+    const sev=SEV[d.classification]||"medium";
+    $("#mMeta").innerHTML=`<span class="chip sev-${sev}">${d.classification} · ${(d.confidence*100).toFixed(0)}%</span>
+      &nbsp; currently in <b>${d.current_location||"—"}</b> · should be in <b>${d.recommended_location||"—"}</b>
+      ${d.misplaced?' · <span style="color:var(--warn)">⚠ misplaced</span>':''}
+      <div class="muted" style="margin-top:6px;font-size:11px;">S3 object: s3://${STRATA_BUCKET}/${d.stored_key||"—"}</div>`;
+    $("#mBody").textContent=d.text||"(no body stored)";
+  }catch(e){ $("#mBody").textContent="Error: "+e.message; }
+}
+$("#closeModal").onclick=()=>$("#overlay").classList.remove("show");
+$("#overlay").onclick=(e)=>{ if(e.target===$("#overlay")) $("#overlay").classList.remove("show"); };
+
+$("#mDownload").onclick=async ()=>{
+  if(!_currentDoc) return;
+  $("#mStatus").textContent="Preparing download…";
+  const r=await fetch("/download?doc_id="+encodeURIComponent(_currentDoc));
+  const d=await r.json();
+  if(d.url){ window.open(d.url,"_blank"); $("#mStatus").textContent="Download started"; }
+  else { $("#mStatus").textContent="No file to download"; }
+};
+$("#mMove").onclick=async ()=>{
+  if(!_currentDoc) return;
+  const destination=$("#mDest").value;
+  $("#mStatus").textContent="Moving in S3…";
+  const r=await fetch("/move",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({doc_id:_currentDoc,destination})});
+  const d=await r.json();
+  if(d.error){ $("#mStatus").textContent="Error: "+d.error; return; }
+
+  if(d.is_quarantine){ $("#mStatus").textContent="✓ Moved to Quarantine (holding area for review)"; }
+  else if(!d.misplaced){ $("#mStatus").textContent="✓ Moved — now in the correct secure tier"; }
+  else { $("#mStatus").textContent="Moved, but not the recommended tier ("+(d.recommended_location||"")+")"; }
+
+  const metaLoc=$("#mMeta");
+  metaLoc.innerHTML = metaLoc.innerHTML.replace(/currently in <b>.*?<\/b>/,
+    "currently in <b>"+d.current_location+"</b>");
+
+  const card=document.querySelector('.card[data-id="'+CSS.escape(_currentDoc)+'"]');
+  if(card){
+    const cur=card.querySelector('.loc-line');
+    if(cur){
+      cur.innerHTML='<span class="lbl">Should live in: <b>'+(d.recommended_location||"—")+'</b></span>'+
+        '<span class="lbl">Currently in: <b>'+d.current_location+'</b></span>';
+    }
+    card.classList.toggle('misplaced', d.misplaced);
+    const flag=card.querySelector('.flag');
+    if(flag && !d.misplaced) flag.remove();
+  }
+};
+$("#mDelete").onclick=async ()=>{
+  if(!_currentDoc) return;
+  if(!confirm("Permanently delete this document from its data source?")) return;
+  $("#mStatus").textContent="Deleting…";
+  const r=await fetch("/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({doc_id:_currentDoc})});
+  const d=await r.json();
+  if(d.deleted){
+    const card=document.querySelector('.card[data-id="'+CSS.escape(_currentDoc)+'"]');
+    if(card) card.remove();
+    $("#overlay").classList.remove("show");
+  } else { $("#mStatus").textContent="Error deleting"; }
+};
+
+// Chat — resets cleanly per assessment so there's a clear talking surface
+function resetChat(count, profile){
+  const chat=$("#chat"); chat.innerHTML="";
+  const intro=document.createElement("div"); intro.className="bubble bot";
+  if(count){ intro.textContent=`Assessment complete — ${count} documents classified${profile?(" using the "+profile+" policy"):""}. Ask me anything: "Which documents are highest risk?", "What's misplaced and where should it go?", "Do we have export-controlled material?"`;
+    $("#chatScope").textContent=`Scoped to current assessment · ${count} documents`;
+  } else { intro.textContent="Run a risk assessment, then ask me about it.";
+    $("#chatScope").textContent="No assessment run yet"; }
+  chat.appendChild(intro);
+}
+$("#clearChat").onclick=()=>resetChat(window._lastCount, window._lastProfile);
+
+async function ask(){
+  const q=$("#q").value.trim(); if(!q) return;
+  const chat=$("#chat");
+  const u=document.createElement("div"); u.className="bubble user"; u.textContent=q; chat.appendChild(u);
+  $("#q").value="";
+  const t=document.createElement("div"); t.className="bubble bot"; t.textContent="…"; chat.appendChild(t);
+  chat.scrollTop=chat.scrollHeight;
+  const body={question:q, model_id:$("#model").value};
+  if(profileSel.value!=="custom") body.profile_id=profileSel.value; else body.profile_id="custom";
+  try{
+    const r=await fetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data=await r.json();
+    t.textContent=data.answer||("Error: "+(data.detail||data.error||"unknown"));
+  }catch(e){ t.textContent="Error: "+e.message; }
+  chat.scrollTop=chat.scrollHeight;
+}
+$("#ask").addEventListener("click", ask);
+$("#q").addEventListener("keydown", e=>{ if(e.key==="Enter") ask(); });
+
+// remember last assessment for clear-chat
+const _origReset=resetChat;
+resetChat=function(c,p){ if(c){window._lastCount=c; window._lastProfile=p;} _origReset(c,p); };
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# AWS CDK core library — infrastructure as code framework
+aws-cdk-lib==2.175.1
+# CDK constructs base library — required by aws-cdk-lib
+constructs==10.4.2
+# AWS SDK for Python — used by Lambda functions and tests
+boto3==1.35.99
+# Type stubs for boto3 — IDE support for AWS service clients
+boto3-stubs==1.35.99

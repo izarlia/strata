@@ -1,0 +1,21 @@
+{
+  "app": "python3 app.py",
+  "watch": {
+    "include": ["**"],
+    "exclude": [
+      "README.md",
+      "cdk*.json",
+      "requirements*.txt",
+      "**/__pycache__",
+      ".venv"
+    ]
+  },
+  "context": {
+    "region": "us-east-1",
+    "tags": {
+      "project": "strata",
+      "Environment": "Development"
+    },
+    "_comment": "Set an 'account' key here to pin a deployment account, or leave it to resolve from your AWS credentials at deploy time. Do not commit real account IDs to a public repo."
+  }
+}
