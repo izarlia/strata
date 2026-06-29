@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import io
 import json
+import zipfile
 from unittest.mock import MagicMock
 
 from strata.classifier_core import (
     Profile,
+    build_instructions,
     classify,
+    classify_image,
     build_prompt,
     profile_from_freeform_policy,
 )
@@ -126,3 +129,88 @@ class TestPromptConstruction:
         prompt = build_prompt(p, huge)
         # Document body capped at 10k chars to fit the context budget.
         assert prompt.count("\u2588") == 10000
+
+
+class TestVisionClassification:
+    """The image (vision) path classifies against the same rubric as text."""
+
+    def test_build_instructions_lists_labels_without_document_body(self) -> None:
+        p = Profile.load("oil-and-gas")
+        instructions = build_instructions(p)
+        # Rubric carries every label, but no document body is embedded.
+        for label in p.label_ids:
+            assert label in instructions
+        assert "Document text to classify" not in instructions
+
+    def test_classify_image_returns_same_schema(self) -> None:
+        p = Profile.load("defense")
+        client = _mock_bedrock("ITAR", 0.97, "diagram shows USML seeker schematic")
+        result = classify_image("ZmFrZS1iYXNlNjQ=", "image/png", p,
+                                bedrock_client=client)
+        assert result.classification == "ITAR"
+        assert result.profile_id == "defense"
+        assert result.needs_review is False
+
+    def test_classify_image_sends_multimodal_content(self) -> None:
+        p = Profile.load("defense")
+        client = _mock_bedrock("CUI", 0.9)
+        classify_image("ZmFrZQ==", "image/jpeg", p, bedrock_client=client)
+        # Inspect the request body sent to Bedrock: it must contain an image
+        # content block with the base64 data and media type.
+        sent = json.loads(client.invoke_model.call_args.kwargs["body"])
+        content = sent["messages"][0]["content"]
+        image_block = next(b for b in content if b["type"] == "image")
+        assert image_block["source"]["media_type"] == "image/jpeg"
+        assert image_block["source"]["data"] == "ZmFrZQ=="
+
+    def test_classify_image_out_of_range_label_defaults_safely(self) -> None:
+        p = Profile.load("defense")
+        client = _mock_bedrock("TOP_SECRET", 0.99)  # not a valid label
+        result = classify_image("ZmFrZQ==", "image/png", p, bedrock_client=client)
+        assert result.classification == "UNCLASSIFIED"  # last category
+        assert result.confidence == 0.0
+
+
+def _make_docx(paragraphs: list[str]) -> bytes:
+    """Build a minimal valid .docx (zip of OOXML) holding the given paragraphs.
+
+    Only word/document.xml is needed for our text extractor — we don't write
+    the full content-types/rels scaffolding a real Word file has, which keeps
+    the test dependency-free.
+    """
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    body = "".join(
+        f'<w:p><w:r><w:t>{p}</w:t></w:r></w:p>' for p in paragraphs
+    )
+    document_xml = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{ns}"><w:body>{body}</w:body></w:document>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", document_xml)
+    return buf.getvalue()
+
+
+class TestDocxExtraction:
+    """Word .docx text extraction uses stdlib only (Textract can't read it)."""
+
+    def test_extracts_all_paragraphs(self) -> None:
+        import os
+        import sys
+        # handler.py uses Lambda-flat imports (`from classifier_core import`),
+        # so import it with the strata/ dir on sys.path, as the runtime does.
+        sys.path.insert(0, os.path.dirname(__file__))
+        import handler
+
+        raw = _make_docx([
+            "Joint Operating Agreement — confidential commercial terms.",
+            "Partner cost allocation 35%, farm-in carry of two wells.",
+            "Production sharing contract terms. Do not distribute.",
+        ])
+        text = handler._extract_docx_text(raw)
+        assert "Joint Operating Agreement" in text
+        assert "farm-in carry" in text
+        assert "Do not distribute" in text
+        # Paragraphs are newline-separated so multi-page docs read cleanly.
+        assert text.count("\n") == 2

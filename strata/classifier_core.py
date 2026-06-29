@@ -158,12 +158,13 @@ def profile_from_freeform_policy(
     )
 
 
-def build_prompt(profile: Profile, document_text: str) -> str:
-    """Construct the Bedrock prompt for either profile or freeform mode."""
-    truncated = document_text[:10000]  # keep within the model context budget
+def build_instructions(profile: Profile) -> str:
+    """Build the classification rubric + JSON schema (no document body).
 
+    Shared by the text and image (vision) paths so both classify against
+    the same policy and return the same output shape.
+    """
     if profile.categories:
-        # Structured profile mode — constrain to the declared labels.
         category_block = "\n".join(
             f"- **{c.id}** ({c.severity}): {c.description}"
             for c in profile.categories
@@ -182,14 +183,8 @@ Respond in JSON only:
   "confidence": 0.0-1.0,
   "reasoning": "Brief explanation of why this category was assigned",
   "matched_indicators": ["specific terms or phrases found in the document"]
-}}
+}}"""
 
-Document text to classify:
----
-{truncated}
----"""
-
-    # Freeform-policy mode — the policy itself is the rubric.
     return f"""You are a document classification system. A data owner has \
 described their classification policy in plain language. Apply it faithfully.
 
@@ -198,10 +193,8 @@ CLASSIFICATION POLICY:
 {profile.description}
 ---
 
-Read the document below and classify it according to the policy. Choose a
-single, concise UPPERCASE label that best matches the policy (for example
-CONFIDENTIAL, RESTRICTED, INTERNAL, PUBLIC, or whatever labels the policy
-implies). If the policy names specific categories, use those exact names.
+Choose a single, concise UPPERCASE label that best matches the policy. If the
+policy names specific categories, use those exact names.
 
 Respond in JSON only:
 {{
@@ -209,12 +202,16 @@ Respond in JSON only:
   "confidence": 0.0-1.0,
   "reasoning": "Brief explanation grounded in the policy",
   "matched_indicators": ["specific terms or phrases found in the document"]
-}}
+}}"""
 
-Document text to classify:
----
-{truncated}
----"""
+
+def build_prompt(profile: Profile, document_text: str) -> str:
+    """Construct the text-classification prompt for profile or freeform mode."""
+    truncated = document_text[:10000]  # keep within the model context budget
+    return (
+        build_instructions(profile)
+        + f"\n\nDocument text to classify:\n---\n{truncated}\n---"
+    )
 
 
 def _parse_model_json(raw_text: str) -> dict[str, Any]:
@@ -272,6 +269,73 @@ def classify(
     # mis-behaving model can never route a document to an unknown tier.
     if profile.categories and classification not in profile.label_ids:
         classification = profile.label_ids[-1]  # last category = safest default
+        confidence = 0.0
+
+    return ClassificationResult(
+        classification=classification,
+        confidence=confidence,
+        reasoning=str(result.get("reasoning", "")),
+        matched_indicators=list(result.get("matched_indicators", [])),
+        profile_id=profile.id,
+        model_id=model_id,
+        classified_at=datetime.now(timezone.utc).isoformat(),
+        needs_review=confidence < profile.confidence_threshold,
+    )
+
+
+def classify_image(
+    image_b64: str,
+    media_type: str,
+    profile: Profile,
+    *,
+    bedrock_client: Any = None,
+    model_id: str = DEFAULT_BEDROCK_MODEL_ID,
+) -> ClassificationResult:
+    """Classify an image document using Claude's vision capability.
+
+    Sends the image directly to a multimodal Claude model alongside the
+    same classification rubric used for text — so scanned documents,
+    diagrams, screenshots, and photos are classified without a separate
+    OCR step. Returns the same profile-agnostic ClassificationResult.
+    """
+    if bedrock_client is None:
+        bedrock_client = boto3.client("bedrock-runtime", region_name="us-east-1")
+
+    instructions = build_instructions(profile) + (
+        "\n\nClassify the document shown in the image above."
+    )
+    response = bedrock_client.invoke_model(
+        modelId=model_id,
+        contentType="application/json",
+        accept="application/json",
+        body=json.dumps({
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 512,
+            "temperature": 0.0,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": media_type,
+                            "data": image_b64,
+                        },
+                    },
+                    {"type": "text", "text": instructions},
+                ],
+            }],
+        }),
+    )
+
+    body = json.loads(response["body"].read())
+    result = _parse_model_json(body["content"][0]["text"])
+
+    classification = str(result.get("classification", "")).upper().strip()
+    confidence = float(result.get("confidence", 0.0))
+    if profile.categories and classification not in profile.label_ids:
+        classification = profile.label_ids[-1]
         confidence = 0.0
 
     return ClassificationResult(

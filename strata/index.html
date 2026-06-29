@@ -110,12 +110,54 @@
        align-items:center; }
   .modal select { width:auto; }
   button.danger { background:var(--crit); color:#fff; }
+  .log-row { display:grid; grid-template-columns:150px 130px 1fr; gap:10px;
+       padding:9px 0; border-bottom:1px solid var(--border); font-size:13px;
+       align-items:baseline; }
+  .log-row .when { color:var(--muted); font-size:12px; }
+  .log-row .act { font-weight:600; }
+  .act-MOVE,.act-FIX_ALL { color:var(--accent); }
+  .act-DELETE { color:var(--crit); }
+  .act-QUARANTINE { color:var(--warn); }
+  .act-CLASSIFY { color:var(--low); }
+  .log-row .det { color:var(--text); }
+  .log-row .nm { color:var(--muted); font-size:11px; }
+  .catrow { display:grid; grid-template-columns:1.1fr .7fr 1.4fr 1.3fr auto; gap:8px;
+       margin-bottom:8px; align-items:center; }
+  .catrow input, .catrow select { padding:7px 8px; font-size:13px; }
+  .catrow .rm { background:var(--chip); color:var(--crit); border:1px solid var(--border);
+       border-radius:8px; padding:7px 10px; cursor:pointer; }
+  .saved-row { display:flex; justify-content:space-between; align-items:center;
+       padding:8px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .saved-row .tag2 { color:var(--muted); font-size:11px; }
+  .gov-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0; }
+  .gov-kpi { background:var(--bg); border:1px solid var(--border); border-radius:10px;
+       padding:12px 14px; }
+  .gov-kpi .n { font-size:26px; font-weight:700; }
+  .gov-kpi .l { color:var(--muted); font-size:12px; margin-top:2px; }
+  .gov-sec { margin-top:20px; }
+  .gov-sec h4 { margin:0 0 10px; font-size:13px; text-transform:uppercase;
+       letter-spacing:.05em; color:var(--muted); }
+  .tier { display:grid; grid-template-columns:1fr 90px 130px; gap:10px;
+       align-items:center; padding:8px 0; border-bottom:1px solid var(--border);
+       font-size:13px; }
+  .tier .loc { font-family:monospace; font-size:12px; word-break:break-all; }
+  .meter { height:8px; background:var(--chip); border-radius:6px; overflow:hidden; }
+  .meter > span { display:block; height:100%; background:var(--warn); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:20px; font-size:11px;
+       font-weight:600; margin-right:4px; }
+  .gov-bars { display:flex; flex-direction:column; gap:7px; }
+  .gov-bars .b { display:grid; grid-template-columns:120px 1fr 40px; gap:8px;
+       align-items:center; font-size:12px; }
+  .gov-bars .track { height:14px; background:var(--chip); border-radius:6px; overflow:hidden; }
+  .gov-bars .track > span { display:block; height:100%; }
 </style>
 </head>
 <body>
 <header>
   <h1>Strata</h1>
   <span class="tag">AI data-risk assessment you can talk to — driven by a policy you write in plain English</span>
+  <button class="secondary small" id="govBtn" style="margin-left:auto;">📊 Governance</button>
+  <button class="secondary small" id="auditBtn">🗒 Activity log</button>
 </header>
 
 <div class="wrap">
@@ -123,11 +165,10 @@
   <div class="left">
     <h2>1 · Classification policy</h2>
     <div class="field">
-      <select id="profile">
-        <option value="defense">Defense / Aerospace (ITAR &amp; CUI)</option>
-        <option value="oil-and-gas">Oil &amp; Gas / Energy</option>
-        <option value="custom">Custom — write your own policy</option>
-      </select>
+      <select id="profile"></select>
+      <div class="row" style="margin:8px 0 0;">
+        <button class="secondary small" id="newProfileBtn">＋ New / edit profiles</button>
+      </div>
     </div>
     <div id="customWrap" style="display:none;">
       <div class="help">
@@ -150,10 +191,10 @@
     <h2>3 · Documents to assess</h2>
     <div id="docs"></div>
     <div class="row">
-      <input type="file" id="upload" multiple accept=".txt,.md,.csv,.json,.log,.text"
+      <input type="file" id="upload" multiple accept=".txt,.md,.csv,.json,.log,.text,.png,.jpg,.jpeg,.gif,.webp,.pdf,.docx"
              style="display:none;" />
       <button class="secondary small" id="uploadBtn">+ Upload documents</button>
-      <span class="muted" id="uploadHint">text files</span>
+      <span class="muted" id="uploadHint">text, PDF (multi-page), Word, or image</span>
     </div>
 
     <div class="row">
@@ -167,6 +208,7 @@
   <div class="right">
     <h2>Risk posture</h2>
     <div id="metrics" class="metrics"><span class="muted">Run an assessment to see results.</span></div>
+    <div id="bulkBar" class="row" style="margin-top:0;"></div>
     <div id="results"></div>
 
     <h2>Talk to your data</h2>
@@ -200,6 +242,54 @@
       <button class="danger small" id="mDelete">Delete</button>
       <span class="muted" id="mStatus"></span>
     </div>
+  </div>
+</div>
+
+<!-- Governance posture modal -->
+<div class="overlay" id="govOverlay">
+  <div class="modal" style="width:min(880px,94vw);">
+    <span class="close" id="closeGov">✕</span>
+    <h3>Data-risk governance posture</h3>
+    <div class="muted">Estate-wide view for governance: where sensitive data
+      lives, who owns the exposure, and how far along remediation is. Reflects
+      every document classified so far.</div>
+    <div id="govBody" style="margin-top:8px;">…</div>
+  </div>
+</div>
+
+<!-- Profile editor modal -->
+<div class="overlay" id="profileOverlay">
+  <div class="modal">
+    <span class="close" id="closeProfile">✕</span>
+    <h3>Profile editor</h3>
+    <div class="muted">Define named sensitivity categories, each with the storage
+      tier it should live in. Strata classifies against them and flags anything
+      stored in the wrong place — so your own policy gets full misplaced-data
+      detection and one-click remediation, not just labels.</div>
+    <div class="field" style="margin-top:14px;">
+      <label>Profile name</label>
+      <input type="text" id="pName" placeholder="e.g. Healthcare — HIPAA" />
+    </div>
+    <label class="muted" style="font-size:12px;">Categories (label · severity · what it is · where it should live)</label>
+    <div id="catRows" style="margin-top:8px;"></div>
+    <button class="secondary small" id="addCat">＋ Add category</button>
+    <div class="actions">
+      <button id="saveProfile">Save profile</button>
+      <span class="muted" id="pStatus"></span>
+    </div>
+    <hr style="border-color:var(--border);margin:18px 0;" />
+    <label class="muted" style="font-size:12px;">Saved profiles</label>
+    <div id="savedList" style="margin-top:8px;"><span class="muted">None yet.</span></div>
+  </div>
+</div>
+
+<!-- Activity log modal -->
+<div class="overlay" id="auditOverlay">
+  <div class="modal">
+    <span class="close" id="closeAudit">✕</span>
+    <h3>Activity log</h3>
+    <div class="muted">Every classification and remediation action, newest first.</div>
+    <div id="auditList" style="margin-top:14px;">…</div>
   </div>
 </div>
 
@@ -274,17 +364,23 @@ EXAMPLE_POLICIES.forEach(p=>{
 function renderDocs(){
   const key=activeKey();
   docsEl.innerHTML="";
-  const list=[...SAMPLES[key], ...uploaded];
+  const list=[...(SAMPLES[key]||[]), ...uploaded];
   list.forEach((d,i)=>{
     const div=document.createElement("div"); div.className="doc";
     const loc = d.current_location ? `<div class="loc">📍 currently in ${d.current_location}</div>` : "";
+    const mt = (d.media_type||"");
+    const kind = mt.includes("pdf") ? "PDF document"
+      : mt.includes("word") ? "Word document"
+      : mt.startsWith("image/") ? "image"
+      : "binary file";
+    const snip = (d.text || ("["+kind+"]")).slice(0,80);
     div.innerHTML=`<label><input type="checkbox" checked data-i="${i}">
       <span><span class="name">${d.name}</span>${loc}
-      <div class="snip">${d.text.slice(0,80)}…</div></span></label>`;
+      <div class="snip">${snip}…</div></span></label>`;
     docsEl.appendChild(div);
   });
 }
-function currentList(){ return [...SAMPLES[activeKey()], ...uploaded]; }
+function currentList(){ return [...(SAMPLES[activeKey()]||[]), ...uploaded]; }
 function selectedDocs(){
   return [...docsEl.querySelectorAll("input:checked")].map(c=>currentList()[+c.dataset.i]);
 }
@@ -293,14 +389,55 @@ profileSel.addEventListener("change", ()=>{
   customWrap.style.display = profileSel.value==="custom" ? "block":"none";
   uploaded=[]; renderDocs(); resetChat();
 });
-renderDocs();
 
-// Upload
+// Populate the profile dropdown from the server (bundled + user-saved),
+// keeping the freeform "custom" option last.
+async function loadProfiles(select){
+  let profiles=[];
+  try{ const r=await fetch("/profiles"); profiles=(await r.json()).profiles||[]; }catch(e){}
+  window._profiles=profiles;
+  const sel=$("#profile"); const prev=select||sel.value;
+  sel.innerHTML="";
+  profiles.forEach(p=>{
+    const o=document.createElement("option"); o.value=p.id;
+    o.textContent=p.display_name+(p.kind==="bundled"?"":" ✎");
+    sel.appendChild(o);
+  });
+  const oc=document.createElement("option"); oc.value="custom";
+  oc.textContent="Custom — write your own policy"; sel.appendChild(oc);
+  if([...sel.options].some(o=>o.value===prev)) sel.value=prev;
+  customWrap.style.display = sel.value==="custom" ? "block":"none";
+  renderDocs();
+}
+loadProfiles();
+
+// Upload — text files send text; images, PDFs, and Word docs send base64
+// (vision for images, Textract OCR for PDFs, stdlib parse for .docx).
+function fileToB64(f){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=()=>res(String(r.result).split(",")[1]); // strip data: prefix
+    r.onerror=rej; r.readAsDataURL(f);
+  });
+}
+const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 $("#uploadBtn").onclick=()=>$("#upload").click();
 $("#upload").addEventListener("change", async (e)=>{
   for(const f of e.target.files){
-    const text=await f.text();
-    uploaded.push({name:f.name, text, current_location:"s3://uploaded/", owner:""});
+    const t=(f.type||"").toLowerCase();
+    const n=f.name.toLowerCase();
+    const isDocx = t===DOCX_MIME || n.endsWith(".docx");
+    const isPdf  = t==="application/pdf" || n.endsWith(".pdf");
+    const isImg  = t.startsWith("image/");
+    if(isImg||isPdf||isDocx){
+      const b64=await fileToB64(f);
+      const mt = isDocx ? DOCX_MIME : (isPdf ? "application/pdf" : t);
+      uploaded.push({name:f.name, content_b64:b64, media_type:mt,
+        current_location:"s3://uploaded/", owner:""});
+    } else {
+      const text=await f.text();
+      uploaded.push({name:f.name, text, current_location:"s3://uploaded/", owner:""});
+    }
   }
   $("#uploadHint").textContent=uploaded.length+" uploaded";
   renderDocs();
@@ -317,6 +454,7 @@ $("#run").addEventListener("click", async ()=>{
     const data=await r.json();
     if(data.error){ $("#runStatus").textContent="Error: "+(data.detail||data.error); btn.disabled=false; return; }
     renderResults(data.results);
+    window._lastResults = data.results;
     window._destinations = data.destinations || [];
     $("#runStatus").textContent="Done · "+data.results.length+" docs · "+data.profile;
     resetChat(data.results.length, data.profile);
@@ -335,9 +473,27 @@ function renderResults(results){
   add(review,"flagged for review");
   Object.entries(counts).forEach(([k,v])=>add(v,k));
 
+  // Bulk remediation + report export.
+  const bar=$("#bulkBar"); bar.innerHTML="";
+  if(misplaced>0){
+    const b=document.createElement("button"); b.id="fixAll"; b.className="small";
+    b.textContent="⚡ Fix all misplaced ("+misplaced+")"; b.onclick=fixAll;
+    bar.appendChild(b);
+  }
+  if(results.length){
+    const ex=document.createElement("button"); ex.id="exportReport";
+    ex.className="secondary small"; ex.textContent="⬇ Export risk report";
+    ex.title="Write the inventory to S3 as CSV + QuickSight manifest";
+    ex.onclick=exportReport; bar.appendChild(ex);
+    const note=document.createElement("span"); note.className="muted";
+    note.style.marginLeft="10px"; note.id="exportNote";
+    note.textContent=misplaced>0?"Fix moves flagged docs; export downloads the CSV risk report.":"Export downloads the CSV risk report.";
+    bar.appendChild(note);
+  }
+
   const out=$("#results"); out.innerHTML="";
   results.forEach(r=>{
-    const sev=SEV[r.classification]||"medium";
+    const sev=r.severity||SEV[r.classification]||"medium";
     const c=document.createElement("div"); c.className="card clickable"+(r.misplaced?" misplaced":"");
     c.dataset.id=r.doc_id;
     let html=`<div class="top"><span class="name">${r.name}</span>
@@ -372,6 +528,29 @@ function renderResults(results){
   });
 }
 
+// ---- Bulk remediation: relocate every misplaced document ----
+async function fixAll(){
+  const flagged=(window._lastResults||[]).filter(r=>r.misplaced);
+  if(!flagged.length) return;
+  if(!confirm("Move all "+flagged.length+" misplaced document(s) to their recommended secure tier? This performs real moves across data sources.")) return;
+  const btn=$("#fixAll"); btn.disabled=true; btn.textContent="Fixing "+flagged.length+"…";
+  const body={ profile_id: profileSel.value==="custom" ? "custom" : profileSel.value };
+  try{
+    const r=await fetch("/fix-all",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(d.error){ btn.disabled=false; btn.textContent="Error: "+d.error; return; }
+    // Reflect the moves in our local model, then re-render cards + metrics.
+    const movedById={}; (d.moved||[]).forEach(m=>movedById[m.doc_id]=m);
+    (window._lastResults||[]).forEach(r=>{
+      const m=movedById[r.doc_id];
+      if(m){ r.misplaced=false; r.current_location=m.moved_to; }
+    });
+    renderResults(window._lastResults);
+    const skipped=d.skipped_count||0;
+    $("#runStatus").textContent="✓ Fixed "+(d.fixed||0)+" misplaced"+(skipped?(" · "+skipped+" skipped"):"");
+  }catch(e){ btn.disabled=false; btn.textContent="Error"; }
+}
+
 // ---- Document preview + actions modal ----
 let _currentDoc=null;
 async function openPreview(docId){
@@ -389,12 +568,16 @@ async function openPreview(docId){
     const d=await r.json();
     if(d.error){ $("#mName").textContent="Not found"; $("#mBody").textContent=""; return; }
     $("#mName").textContent=d.name;
-    const sev=SEV[d.classification]||"medium";
+    const sev=d.severity||SEV[d.classification]||"medium";
     $("#mMeta").innerHTML=`<span class="chip sev-${sev}">${d.classification} · ${(d.confidence*100).toFixed(0)}%</span>
       &nbsp; currently in <b>${d.current_location||"—"}</b> · should be in <b>${d.recommended_location||"—"}</b>
       ${d.misplaced?' · <span style="color:var(--warn)">⚠ misplaced</span>':''}
       <div class="muted" style="margin-top:6px;font-size:11px;">S3 object: s3://${STRATA_BUCKET}/${d.stored_key||"—"}</div>`;
-    $("#mBody").textContent=d.text||"(no body stored)";
+    if(d.modality==="image" && d.preview_url){
+      $("#mBody").innerHTML='<img src="'+d.preview_url+'" alt="'+(d.name||"document")+'" style="max-width:100%;border-radius:8px;"/>';
+    } else {
+      $("#mBody").textContent = d.text || "(no body stored)";
+    }
   }catch(e){ $("#mBody").textContent="Error: "+e.message; }
 }
 $("#closeModal").onclick=()=>$("#overlay").classList.remove("show");
@@ -479,6 +662,161 @@ async function ask(){
 }
 $("#ask").addEventListener("click", ask);
 $("#q").addEventListener("keydown", e=>{ if(e.key==="Enter") ask(); });
+
+// ---- Profile editor ----
+const SEVERITIES=["critical","high","medium","low"];
+function addCatRow(data){
+  data=data||{};
+  const row=document.createElement("div"); row.className="catrow";
+  const sevOpts=SEVERITIES.map(s=>`<option ${data.severity===s?"selected":""}>${s}</option>`).join("");
+  const esc=v=>(v||"").replace(/"/g,"&quot;");
+  row.innerHTML=`<input class="c-label" placeholder="Label e.g. PHI" value="${esc(data.display_name)}">
+    <select class="c-sev">${sevOpts}</select>
+    <input class="c-desc" placeholder="What this category is" value="${esc(data.description)}">
+    <input class="c-loc" placeholder="s3://phi-store/" value="${esc(data.target_location)}">
+    <button class="rm" title="Remove">✕</button>`;
+  row.querySelector(".rm").onclick=()=>row.remove();
+  $("#catRows").appendChild(row);
+}
+function gatherCats(){
+  return [...$("#catRows").querySelectorAll(".catrow")].map(r=>({
+    display_name:r.querySelector(".c-label").value.trim(),
+    severity:r.querySelector(".c-sev").value,
+    description:r.querySelector(".c-desc").value.trim(),
+    target_location:r.querySelector(".c-loc").value.trim(),
+  })).filter(c=>c.display_name);
+}
+function renderSavedList(){
+  const el=$("#savedList");
+  const saved=(window._profiles||[]).filter(p=>p.kind!=="bundled");
+  if(!saved.length){ el.innerHTML='<span class="muted">None yet.</span>'; return; }
+  el.innerHTML="";
+  saved.forEach(p=>{
+    const row=document.createElement("div"); row.className="saved-row";
+    row.innerHTML=`<span>${p.display_name} <span class="tag2">${p.id} · ${p.category_count} categories</span></span>`;
+    const del=document.createElement("button"); del.className="secondary small"; del.textContent="Delete";
+    del.onclick=async ()=>{
+      if(!confirm("Delete profile “"+p.display_name+"”?")) return;
+      await fetch("/profiles/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile_id:p.id})});
+      await loadProfiles(); renderSavedList();
+    };
+    row.appendChild(del); el.appendChild(row);
+  });
+}
+function openProfileEditor(){
+  $("#profileOverlay").classList.add("show");
+  $("#pName").value=""; $("#pStatus").textContent="";
+  $("#catRows").innerHTML=""; addCatRow();
+  renderSavedList();
+}
+async function saveProfile(){
+  const name=$("#pName").value.trim();
+  const cats=gatherCats();
+  if(!name){ $("#pStatus").textContent="Profile name required"; return; }
+  if(!cats.length){ $("#pStatus").textContent="Add at least one category with a label"; return; }
+  if(cats.some(c=>!c.target_location)){ $("#pStatus").textContent="Each category needs a target location (s3://…)"; return; }
+  $("#pStatus").textContent="Saving…";
+  try{
+    const r=await fetch("/profiles",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({display_name:name,categories:cats})});
+    const d=await r.json();
+    if(d.error){ $("#pStatus").textContent="Error: "+d.error; return; }
+    $("#pStatus").textContent="✓ Saved — selecting it now";
+    await loadProfiles(d.profile_id); renderSavedList();
+    uploaded=[]; resetChat();
+    setTimeout(()=>$("#profileOverlay").classList.remove("show"), 700);
+  }catch(e){ $("#pStatus").textContent="Error: "+e.message; }
+}
+$("#newProfileBtn").onclick=openProfileEditor;
+$("#addCat").onclick=()=>addCatRow();
+$("#saveProfile").onclick=saveProfile;
+$("#closeProfile").onclick=()=>$("#profileOverlay").classList.remove("show");
+$("#profileOverlay").onclick=(e)=>{ if(e.target===$("#profileOverlay")) $("#profileOverlay").classList.remove("show"); };
+
+// ---- Export risk report CSV (governance artifact) ----
+async function exportReport(){
+  const profile_id = profileSel.value==="custom" ? "custom" : profileSel.value;
+  const note=$("#exportNote"); if(note) note.textContent="Exporting CSV…";
+  try{
+    const r=await fetch("/export-report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile_id})});
+    const d=await r.json();
+    if(d.error){ if(note) note.textContent="Error: "+d.error; return; }
+    if(d.download_url) window.open(d.download_url,"_blank");
+    if(note) note.textContent="✓ Exported "+d.rows+" rows (CSV downloaded)";
+  }catch(e){ if(note) note.textContent="Error: "+e.message; }
+}
+
+// ---- Governance posture ----
+const SEV_COLOR={critical:"var(--crit)",high:"var(--high)",medium:"var(--low)",low:"var(--low)"};
+function govBars(obj, colorFn){
+  const entries=Object.entries(obj||{}).sort((a,b)=>b[1]-a[1]);
+  const max=Math.max(1,...entries.map(e=>e[1]));
+  return '<div class="gov-bars">'+entries.map(([k,v])=>{
+    const pct=Math.round(v/max*100); const col=colorFn?colorFn(k):"var(--accent)";
+    return `<div class="b"><span>${k}</span><div class="track"><span style="width:${pct}%;background:${col}"></span></div><span>${v}</span></div>`;
+  }).join("")+'</div>';
+}
+async function openGovernance(){
+  $("#govOverlay").classList.add("show");
+  const el=$("#govBody"); el.innerHTML='<span class="muted">Loading…</span>';
+  const profile_id=profileSel.value==="custom"?"custom":profileSel.value;
+  try{
+    const r=await fetch("/governance?profile_id="+encodeURIComponent(profile_id));
+    const d=await r.json();
+    if(!d.total){ el.innerHTML='<span class="muted">No documents classified yet. Run an assessment, then reopen this view.</span>'; return; }
+    const pct=Math.round(d.misplaced/d.total*100);
+    let h=`<div class="gov-grid">
+      <div class="gov-kpi"><div class="n">${d.total}</div><div class="l">documents in scope</div></div>
+      <div class="gov-kpi"><div class="n" style="color:var(--warn)">${d.misplaced}</div><div class="l">misplaced (${pct}% of estate)</div></div>
+      <div class="gov-kpi"><div class="n" style="color:var(--crit)">${d.critical_high}</div><div class="l">critical / high severity</div></div>
+      <div class="gov-kpi"><div class="n">${d.needs_review}</div><div class="l">flagged for review</div></div></div>`;
+    h+='<div class="gov-sec"><h4>Storage-tier landscape — where sensitive data lives</h4>';
+    d.tiers.forEach(t=>{
+      const mp=t.total?Math.round(t.misplaced/t.total*100):0;
+      h+=`<div class="tier"><span class="loc">${t.location}</span>
+        <span><span class="pill" style="background:rgba(248,81,73,.15);color:var(--crit)">${t.critical_high} crit/high</span></span>
+        <span><div class="meter"><span style="width:${mp}%"></span></div><span class="muted" style="font-size:11px">${t.misplaced}/${t.total} misplaced</span></span></div>`;
+    });
+    h+='</div>';
+    h+='<div class="gov-sec"><h4>By severity</h4>'+govBars(d.by_severity,k=>SEV_COLOR[k]||"var(--accent)")+'</div>';
+    h+='<div class="gov-sec"><h4>Remediation status</h4>'+govBars(d.by_status)+'</div>';
+    h+='<div class="gov-sec"><h4>Exposure by owner (top 10)</h4>';
+    d.owners.forEach(o=>{
+      h+=`<div class="tier"><span>${o.owner}</span><span class="muted">${o.critical_high} crit/high</span><span class="muted">${o.misplaced}/${o.total} misplaced</span></div>`;
+    });
+    h+='</div>';
+    el.innerHTML=h;
+  }catch(e){ el.innerHTML='<span class="muted">Error: '+e.message+'</span>'; }
+}
+$("#govBtn").onclick=openGovernance;
+$("#closeGov").onclick=()=>$("#govOverlay").classList.remove("show");
+$("#govOverlay").onclick=(e)=>{ if(e.target===$("#govOverlay")) $("#govOverlay").classList.remove("show"); };
+
+// ---- Activity log ----
+function fmtWhen(iso){
+  if(!iso) return "";
+  const d=new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString();
+}
+async function openAudit(){
+  $("#auditOverlay").classList.add("show");
+  const list=$("#auditList"); list.innerHTML='<span class="muted">Loading…</span>';
+  try{
+    const r=await fetch("/audit?limit=100");
+    const d=await r.json();
+    if(!d.events||!d.events.length){ list.innerHTML='<span class="muted">No activity yet. Run an assessment or remediate a document.</span>'; return; }
+    list.innerHTML="";
+    d.events.forEach(e=>{
+      const row=document.createElement("div"); row.className="log-row";
+      row.innerHTML=`<span class="when">${fmtWhen(e.timestamp)}</span>
+        <span class="act act-${e.action}">${e.action}</span>
+        <span class="det">${e.detail||""}${e.name?`<div class="nm">${e.name}${e.classification?(" · "+e.classification):""}</div>`:""}</span>`;
+      list.appendChild(row);
+    });
+  }catch(e){ list.innerHTML='<span class="muted">Error loading log: '+e.message+'</span>'; }
+}
+$("#auditBtn").onclick=openAudit;
+$("#closeAudit").onclick=()=>$("#auditOverlay").classList.remove("show");
+$("#auditOverlay").onclick=(e)=>{ if(e.target===$("#auditOverlay")) $("#auditOverlay").classList.remove("show"); };
 
 // remember last assessment for clear-chat
 const _origReset=resetChat;

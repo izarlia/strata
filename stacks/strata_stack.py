@@ -57,6 +57,44 @@ class StrataStack(cdk.Stack):
         )
 
         # ---------------------------------------------------------------
+        # DynamoDB — append-only action audit log
+        # ---------------------------------------------------------------
+        # Every remediation (classify batch, move, delete, quarantine, bulk
+        # fix) writes an event here. A constant partition key + ISO-timestamp
+        # sort key lets us Query the most recent activity in reverse order for
+        # the UI's activity feed. Demo-scale single partition is fine.
+        self.audit_table = dynamodb.Table(
+            self,
+            "StrataAuditLog",
+            table_name="StrataAuditLog",
+            partition_key=dynamodb.Attribute(
+                name="pk", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="ts", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        # ---------------------------------------------------------------
+        # DynamoDB — user-saved classification profiles (the profile editor)
+        # ---------------------------------------------------------------
+        # Bundled profiles ship as read-only JSON in the Lambda package; the
+        # Lambda filesystem is read-only, so profiles a user builds in the UI
+        # persist here and are merged with the bundled set at runtime.
+        self.profiles_table = dynamodb.Table(
+            self,
+            "StrataProfiles",
+            table_name="StrataProfiles",
+            partition_key=dynamodb.Attribute(
+                name="profile_id", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        # ---------------------------------------------------------------
         # SNS — owner notifications for quarantined / misplaced documents
         # ---------------------------------------------------------------
         self.topic = sns.Topic(
@@ -111,6 +149,8 @@ class StrataStack(cdk.Stack):
             memory_size=512,
             environment={
                 "STRATA_TABLE": self.table.table_name,
+                "STRATA_AUDIT_TABLE": self.audit_table.table_name,
+                "STRATA_PROFILES_TABLE": self.profiles_table.table_name,
                 "STRATA_TOPIC_ARN": self.topic.topic_arn,
                 "STRATA_BUCKET": self.docs_bucket.bucket_name,
                 "BEDROCK_MODEL_ID": BEDROCK_MODEL_INFERENCE_PROFILE,
@@ -137,9 +177,26 @@ class StrataStack(cdk.Stack):
 
         # DynamoDB + SNS grants for the API paths.
         self.table.grant_read_write_data(self.fn)
+        self.audit_table.grant_read_write_data(self.fn)
+        self.profiles_table.grant_read_write_data(self.fn)
         self.topic.grant_publish(self.fn)
         # S3 read/write/delete for preview, download, move, and delete.
         self.docs_bucket.grant_read_write(self.fn)
+        # Amazon Textract for extracting text from PDFs / scanned documents.
+        # DetectDocumentText handles single-page (sync); Start/Get
+        # DocumentTextDetection handle multi-page PDFs (async job over S3).
+        self.fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="TextractDetect",
+                effect=iam.Effect.ALLOW,
+                actions=[
+                    "textract:DetectDocumentText",
+                    "textract:StartDocumentTextDetection",
+                    "textract:GetDocumentTextDetection",
+                ],
+                resources=["*"],  # Textract text-detection APIs are not resource-scoped
+            )
+        )
 
         # ---------------------------------------------------------------
         # Delivery — HTTP API Gateway (public) + Lambda proxy
